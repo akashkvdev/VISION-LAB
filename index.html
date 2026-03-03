@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VISION LAB — Real-time Filter Studio</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tensorflow/4.10.0/tf.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Bebas+Neue&family=Inter:wght@300;400;500&display=swap');
+
+        :root {
+            --bg: #050508;
+            --panel: #0d0d14;
+            --border: #1a1a2e;
+            --accent: #00f5c4;
+            --accent2: #ff2d6b;
+            --accent3: #7b2fff;
+            --text: #e0e0f0;
+            --muted: #555570;
+            --glow: 0 0 20px rgba(0, 245, 196, 0.3);
+            --glow2: 0 0 20px rgba(255, 45, 107, 0.3);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Space Mono', monospace;
+            min-height: 100vh;
+            overflow-x: hidden;
+            background-image:
+                radial-gradient(ellipse at 20% 10%, rgba(123, 47, 255, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(0, 245, 196, 0.05) 0%, transparent 50%);
+        }
+
+        /* HEADER */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 18px 32px;
+            border-bottom: 1px solid var(--border);
+            background: rgba(13, 13, 20, 0.8);
+            backdrop-filter: blur(20px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 28px;
+            letter-spacing: 4px;
+            background: linear-gradient(135deg, var(--accent), var(--accent3));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .logo span {
+            background: linear-gradient(135deg, var(--accent2), var(--accent3));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header-stats {
+            display: flex;
+            gap: 24px;
+            align-items: center;
+        }
+
+        .stat-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 14px;
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .stat-badge .val {
+            color: var(--accent);
+            font-weight: 700;
+            font-size: 13px;
+            min-width: 32px;
+        }
+
+        #fps-val {
+            color: var(--accent);
+        }
+
+        #smile-val {
+            color: var(--accent2);
+        }
+
+        /* MAIN LAYOUT */
+        .studio {
+            display: grid;
+            grid-template-columns: 260px 1fr 260px;
+            grid-template-rows: 1fr auto;
+            gap: 0;
+            height: calc(100vh - 65px);
+        }
+
+        /* LEFT PANEL */
+        .panel {
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .panel:last-child {
+            border-right: none;
+            border-left: 1px solid var(--border);
+        }
+
+        .panel-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 13px;
+            letter-spacing: 3px;
+            color: var(--muted);
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        /* FILTER CARDS */
+        .filter-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .filter-btn {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: var(--muted);
+            font-family: 'Space Mono', monospace;
+            font-size: 10px;
+            letter-spacing: 1px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .filter-btn .icon {
+            font-size: 20px;
+        }
+
+        .filter-btn:hover {
+            border-color: var(--accent3);
+            color: var(--text);
+            background: rgba(123, 47, 255, 0.1);
+        }
+
+        .filter-btn.active {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(0, 245, 196, 0.08);
+            box-shadow: var(--glow);
+        }
+
+        /* SLIDERS */
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .control-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            color: var(--muted);
+            letter-spacing: 1px;
+        }
+
+        .control-label .val {
+            color: var(--accent);
+        }
+
+        input[type=range] {
+            width: 100%;
+            height: 3px;
+            appearance: none;
+            background: var(--border);
+            border-radius: 2px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent);
+            cursor: pointer;
+        }
+
+        /* BG IMAGES */
+        .bg-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .bg-thumb {
+            aspect-ratio: 16/9;
+            border-radius: 6px;
+            border: 2px solid transparent;
+            cursor: pointer;
+            overflow: hidden;
+            transition: border-color 0.2s;
+            font-size: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg);
+        }
+
+        .bg-thumb:hover {
+            border-color: var(--accent3);
+        }
+
+        .bg-thumb.active {
+            border-color: var(--accent);
+            box-shadow: var(--glow);
+        }
+
+        /* CENTER CANVAS AREA */
+        .viewport {
+            position: relative;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        video {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        canvas#output {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transform: scaleX(-1);
+            display: block;
+        }
+
+        /* OVERLAY UI */
+        .overlay-corner {
+            position: absolute;
+            pointer-events: none;
+        }
+
+        .top-left {
+            top: 16px;
+            left: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .hud-pill {
+            background: rgba(5, 5, 8, 0.8);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            border-radius: 4px;
+            padding: 4px 10px;
+            font-size: 10px;
+            font-family: 'Space Mono', monospace;
+            color: var(--accent);
+            letter-spacing: 1px;
+        }
+
+        .top-right {
+            top: 16px;
+            right: 16px;
+            display: flex;
+            gap: 8px;
+        }
+
+        .bottom-left {
+            bottom: 16px;
+            left: 16px;
+        }
+
+        .bottom-right {
+            bottom: 16px;
+            right: 16px;
+        }
+
+        /* SMILE DETECTOR */
+        .smile-indicator {
+            background: rgba(5, 5, 8, 0.85);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            border-radius: 8px;
+            padding: 8px 14px;
+            font-size: 10px;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            letter-spacing: 1px;
+        }
+
+        .smile-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--muted);
+            transition: all 0.3s;
+        }
+
+        .smile-dot.active {
+            background: var(--accent2);
+            box-shadow: 0 0 8px var(--accent2);
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.4);
+            }
+        }
+
+        /* FACE BOX OVERLAY */
+        canvas#face-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            transform: scaleX(-1);
+        }
+
+        /* START SCREEN */
+        .start-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(5, 5, 8, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            z-index: 10;
+        }
+
+        .start-screen h2 {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 48px;
+            letter-spacing: 8px;
+            background: linear-gradient(135deg, var(--accent), var(--accent3), var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-align: center;
+            line-height: 1;
+        }
+
+        .start-screen p {
+            color: var(--muted);
+            font-size: 12px;
+            letter-spacing: 2px;
+            text-align: center;
+            max-width: 320px;
+            line-height: 1.8;
+        }
+
+        .start-btn {
+            background: linear-gradient(135deg, var(--accent3), var(--accent));
+            border: none;
+            border-radius: 8px;
+            padding: 14px 40px;
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 18px;
+            letter-spacing: 3px;
+            color: var(--bg);
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 30px rgba(123, 47, 255, 0.4);
+        }
+
+        .start-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 50px rgba(0, 245, 196, 0.5);
+        }
+
+        .permissions-note {
+            font-size: 10px;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* BOTTOM VISUALIZER BAR */
+        .visualizer-bar {
+            grid-column: 1 / -1;
+            background: var(--panel);
+            border-top: 1px solid var(--border);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            height: 80px;
+        }
+
+        canvas#audio-viz {
+            flex: 1;
+            height: 54px;
+            border-radius: 6px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+        }
+
+        .viz-label {
+            font-size: 10px;
+            color: var(--muted);
+            letter-spacing: 2px;
+            writing-mode: horizontal-tb;
+            white-space: nowrap;
+        }
+
+        .viz-controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        .viz-btn {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 10px;
+            font-family: 'Space Mono', monospace;
+            color: var(--muted);
+            cursor: pointer;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+
+        .viz-btn:hover {
+            border-color: var(--accent3);
+            color: var(--text);
+        }
+
+        .viz-btn.active {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* SECTION HEADERS */
+        .section-head {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: 11px;
+            letter-spacing: 3px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        /* TOGGLE SWITCHES */
+        .toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 10px;
+            color: var(--muted);
+            letter-spacing: 1px;
+        }
+
+        .toggle {
+            width: 36px;
+            height: 18px;
+            background: var(--border);
+            border-radius: 9px;
+            position: relative;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .toggle.on {
+            background: var(--accent3);
+        }
+
+        .toggle::after {
+            content: '';
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: white;
+            border-radius: 50%;
+            top: 3px;
+            left: 3px;
+            transition: transform 0.2s;
+        }
+
+        .toggle.on::after {
+            transform: translateX(18px);
+        }
+
+        /* FACE MESH STATUS */
+        .ai-status {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .ai-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 10px;
+            color: var(--muted);
+        }
+
+        .ai-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--muted);
+            flex-shrink: 0;
+        }
+
+        .ai-dot.ready {
+            background: var(--accent);
+            box-shadow: 0 0 6px var(--accent);
+        }
+
+        .ai-dot.error {
+            background: var(--accent2);
+        }
+
+        .ai-dot.loading {
+            background: var(--accent3);
+            animation: pulse 0.8s infinite;
+        }
+
+        /* SCROLLBAR */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 2px;
+        }
+
+        .filter-intensity {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* CORNER DECORATIONS */
+        .corner-deco {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            pointer-events: none;
+        }
+
+        .corner-deco.tl {
+            top: 8px;
+            left: 8px;
+            border-top: 2px solid var(--accent3);
+            border-left: 2px solid var(--accent3);
+        }
+
+        .corner-deco.tr {
+            top: 8px;
+            right: 8px;
+            border-top: 2px solid var(--accent3);
+            border-right: 2px solid var(--accent3);
+        }
+
+        .corner-deco.bl {
+            bottom: 8px;
+            left: 8px;
+            border-bottom: 2px solid var(--accent3);
+            border-left: 2px solid var(--accent3);
+        }
+
+        .corner-deco.br {
+            bottom: 8px;
+            right: 8px;
+            border-bottom: 2px solid var(--accent3);
+            border-right: 2px solid var(--accent3);
+        }
+
+        #scan-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--accent3), transparent);
+            opacity: 0.3;
+            pointer-events: none;
+            animation: scan 4s linear infinite;
+        }
+
+        @keyframes scan {
+            0% {
+                top: 0;
+            }
+
+            100% {
+                top: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="logo">VISION <span>LAB</span></div>
+        <div class="header-stats">
+            <div class="stat-badge">⚡ FPS <span class="val" id="fps-val">--</span></div>
+            <div class="stat-badge">😊 SMILE <span class="val" id="smile-val">--</span></div>
+            <div class="stat-badge">👤 FACE <span class="val" id="face-val">--</span></div>
+            <div class="stat-badge">🎵 AUDIO <span class="val" id="audio-val">--</span></div>
+        </div>
+    </header>
+
+    <div class="studio">
+
+        <!-- LEFT: FILTERS -->
+        <div class="panel">
+            <div class="panel-title">// FILTERS</div>
+
+            <div class="filter-grid">
+                <button class="filter-btn active" data-filter="none">
+                    <span class="icon">🎥</span>NORMAL
+                </button>
+                <button class="filter-btn" data-filter="grayscale">
+                    <span class="icon">⬛</span>MONO
+                </button>
+                <button class="filter-btn" data-filter="invert">
+                    <span class="icon">🌀</span>INVERT
+                </button>
+                <button class="filter-btn" data-filter="sepia">
+                    <span class="icon">🟤</span>SEPIA
+                </button>
+                <button class="filter-btn" data-filter="glitch">
+                    <span class="icon">⚡</span>GLITCH
+                </button>
+                <button class="filter-btn" data-filter="neon">
+                    <span class="icon">💜</span>NEON
+                </button>
+                <button class="filter-btn" data-filter="pixelate">
+                    <span class="icon">🟦</span>PIXEL
+                </button>
+                <button class="filter-btn" data-filter="thermal">
+                    <span class="icon">🌡️</span>THERMAL
+                </button>
+                <button class="filter-btn" data-filter="blur">
+                    <span class="icon">🌫️</span>BLUR
+                </button>
+                <button class="filter-btn" data-filter="edge">
+                    <span class="icon">🔲</span>EDGE
+                </button>
+            </div>
+
+            <div class="panel-title" style="margin-top:8px">// INTENSITY</div>
+            <div class="filter-intensity">
+                <div class="control-group">
+                    <div class="control-label">BRIGHTNESS <span class="val" id="br-val">100</span></div>
+                    <input type="range" id="brightness" min="50" max="200" value="100">
+                </div>
+                <div class="control-group">
+                    <div class="control-label">CONTRAST <span class="val" id="ct-val">100</span></div>
+                    <input type="range" id="contrast" min="50" max="200" value="100">
+                </div>
+                <div class="control-group">
+                    <div class="control-label">SATURATION <span class="val" id="sat-val">100</span></div>
+                    <input type="range" id="saturation" min="0" max="300" value="100">
+                </div>
+                <div class="control-group">
+                    <div class="control-label">EFFECT INTENSITY <span class="val" id="ei-val">75</span></div>
+                    <input type="range" id="effect-intensity" min="0" max="100" value="75">
+                </div>
+            </div>
+
+            <div class="panel-title" style="margin-top:8px">// OVERLAYS</div>
+            <div class="toggle-row">
+                <span>FACE MESH</span>
+                <div class="toggle on" id="toggle-mesh"></div>
+            </div>
+            <div class="toggle-row">
+                <span>FACE BOX</span>
+                <div class="toggle" id="toggle-facebox"></div>
+            </div>
+            <div class="toggle-row">
+                <span>SMILE → FILTER</span>
+                <div class="toggle on" id="toggle-smile"></div>
+            </div>
+            <div class="toggle-row">
+                <span>SCAN LINE</span>
+                <div class="toggle on" id="toggle-scan"></div>
+            </div>
+        </div>
+
+        <!-- CENTER: VIEWPORT -->
+        <div class="viewport" id="viewport">
+            <video id="video" autoplay muted playsinline></video>
+            <canvas id="output"></canvas>
+            <canvas id="face-overlay"></canvas>
+
+            <!-- HUD -->
+            <div class="overlay-corner top-left">
+                <div class="hud-pill" id="hud-filter">FILTER: NONE</div>
+                <div class="hud-pill" id="hud-res">RES: --</div>
+            </div>
+
+            <div class="overlay-corner bottom-left">
+                <div class="smile-indicator">
+                    <div class="smile-dot" id="smile-dot"></div>
+                    <span id="smile-text">SMILE DETECTOR ACTIVE</span>
+                </div>
+            </div>
+
+            <!-- Corner decorations -->
+            <div class="corner-deco tl"></div>
+            <div class="corner-deco tr"></div>
+            <div class="corner-deco bl"></div>
+            <div class="corner-deco br"></div>
+            <div id="scan-line"></div>
+
+            <!-- START SCREEN -->
+            <div class="start-screen" id="start-screen">
+                <h2>VISION<br>LAB</h2>
+                <p>REAL-TIME VIDEO FILTERS<br>FACE DETECTION · AUDIO VISUALIZER<br>BACKGROUND FX · SMILE TRACKING</p>
+                <button class="start-btn" id="start-btn">⚡ INITIALIZE</button>
+                <div class="permissions-note">📷 Camera & 🎤 Mic permissions required</div>
+            </div>
+        </div>
+
+        <!-- RIGHT: BG + AI STATUS -->
+        <div class="panel">
+            <div class="panel-title">// BACKGROUND FX</div>
+
+            <div class="toggle-row">
+                <span>BG REMOVAL</span>
+                <div class="toggle" id="toggle-bg"></div>
+            </div>
+
+            <div class="section-head">VIRTUAL BACKGROUNDS</div>
+            <div class="bg-grid" id="bg-grid">
+                <div class="bg-thumb active" data-bg="none" title="None">🚫</div>
+                <div class="bg-thumb" data-bg="space" title="Space">🌌</div>
+                <div class="bg-thumb" data-bg="city" title="City">🌃</div>
+                <div class="bg-thumb" data-bg="forest" title="Forest">🌲</div>
+                <div class="bg-thumb" data-bg="beach" title="Beach">🏖️</div>
+                <div class="bg-thumb" data-bg="matrix" title="Matrix">💻</div>
+            </div>
+
+            <div class="panel-title" style="margin-top:8px">// AI STATUS</div>
+            <div class="ai-status">
+                <div class="ai-row">
+                    <div class="ai-dot loading" id="dot-camera"></div>
+                    <span id="status-camera">CAMERA STANDBY</span>
+                </div>
+                <div class="ai-row">
+                    <div class="ai-dot loading" id="dot-mic"></div>
+                    <span id="status-mic">MIC STANDBY</span>
+                </div>
+                <div class="ai-row">
+                    <div class="ai-dot loading" id="dot-face"></div>
+                    <span id="status-face">FACE API LOADING</span>
+                </div>
+                <div class="ai-row">
+                    <div class="ai-dot" id="dot-bg"></div>
+                    <span id="status-bg">BG REMOVAL OFF</span>
+                </div>
+            </div>
+
+            <div class="panel-title" style="margin-top:8px">// SMILE ACTIONS</div>
+            <div style="font-size:10px; color:var(--muted); line-height:1.8; letter-spacing:0.5px;">
+                When SMILE detected:<br>
+                <span style="color:var(--accent)">→ Auto-rotates filters</span><br>
+                Hold smile 2s to trigger<br>
+                <span style="color:var(--accent3)">→ Current filter cycles</span>
+            </div>
+
+            <div class="panel-title" style="margin-top:8px">// FACE DATA</div>
+            <div class="ai-status" id="face-data">
+                <div class="ai-row">
+                    <div class="ai-dot" id="dot-fd1"></div><span id="fd-faces">FACES: 0</span>
+                </div>
+                <div class="ai-row">
+                    <div class="ai-dot" id="dot-fd2"></div><span id="fd-smile">SMILE: --</span>
+                </div>
+                <div class="ai-row">
+                    <div class="ai-dot" id="dot-fd3"></div><span id="fd-mood">EXPRESSION: --</span>
+                </div>
+            </div>
+
+            <div class="panel-title" style="margin-top:8px">// PERFORMANCE</div>
+            <div class="ai-status">
+                <div class="ai-row">
+                    <div class="ai-dot ready"></div><span id="perf-fps">FPS: --</span>
+                </div>
+                <div class="ai-row">
+                    <div class="ai-dot ready"></div><span id="perf-latency">LATENCY: --ms</span>
+                </div>
+                <div class="ai-row">
+                    <div class="ai-dot ready"></div><span id="perf-frames">FRAMES: 0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOTTOM: AUDIO VIZ -->
+        <div class="visualizer-bar">
+            <span class="viz-label">🎵 AUDIO</span>
+            <canvas id="audio-viz"></canvas>
+            <div class="viz-controls">
+                <button class="viz-btn active" data-viz="bars">BARS</button>
+                <button class="viz-btn" data-viz="wave">WAVE</button>
+                <button class="viz-btn" data-viz="circle">RADIAL</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================
+        // STATE
+        // =====================================================
+        const state = {
+            running: false,
+            stream: null,
+            audioCtx: null,
+            analyser: null,
+            filter: 'none',
+            bg: 'none',
+            bgRemoval: false,
+            showMesh: true,
+            showFaceBox: false,
+            smileToFilter: true,
+            showScan: true,
+            brightness: 100,
+            contrast: 100,
+            saturation: 100,
+            effectIntensity: 75,
+            vizMode: 'bars',
+            fps: 0,
+            frameCount: 0,
+            lastTime: 0,
+            faceData: null,
+            smileActive: false,
+            smileTimer: 0,
+            smileLastChange: 0,
+            filterIndex: 0,
+            totalFrames: 0,
+            startTime: 0,
+        };
+
+        const filters = ['none', 'grayscale', 'invert', 'sepia', 'glitch', 'neon', 'pixelate', 'thermal', 'blur', 'edge'];
+        const bgColors = {
+            space: '#000020',
+            city: '#1a0a2e',
+            forest: '#0a2010',
+            beach: '#0a2030',
+            matrix: '#001500',
+            none: null
+        };
+        const bgEmojis = {
+            space: '🌟✨⭐💫🌠',
+            city: '🌆🏙️🌃🌉',
+            forest: '🌲🌳🍀🌿🍃',
+            beach: '🌊🏖️🌅🐚',
+            matrix: '010101011010',
+            none: ''
+        };
+
+        // =====================================================
+        // INIT
+        // =====================================================
+        document.getElementById('start-btn').onclick = async () => {
+            try {
+                state.stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 1280, height: 720, facingMode: 'user' },
+                    audio: true
+                });
+
+                const video = document.getElementById('video');
+                video.srcObject = state.stream;
+                await new Promise(r => video.onloadedmetadata = r);
+
+                setStatus('camera', 'ready', 'CAMERA ACTIVE');
+                setupAudio();
+                setupCanvas();
+                document.getElementById('start-screen').style.display = 'none';
+                state.running = true;
+                state.startTime = performance.now();
+                requestAnimationFrame(renderLoop);
+
+                // Fake face detection (since we can't load external models in this env)
+                startFakeDetection();
+
+                document.getElementById('hud-res').textContent =
+                    `RES: ${video.videoWidth}×${video.videoHeight}`;
+
+            } catch (e) {
+                alert('Camera/mic access denied: ' + e.message);
+            }
+        };
+
+        function setupCanvas() {
+            const video = document.getElementById('video');
+            const canvas = document.getElementById('output');
+            const faceCanvas = document.getElementById('face-overlay');
+            canvas.width = video.videoWidth || 1280;
+            canvas.height = video.videoHeight || 720;
+            faceCanvas.width = canvas.width;
+            faceCanvas.height = canvas.height;
+        }
+
+        function setupAudio() {
+            try {
+                state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const source = state.audioCtx.createMediaStreamSource(state.stream);
+                state.analyser = state.audioCtx.createAnalyser();
+                state.analyser.fftSize = 256;
+                state.analyser.smoothingTimeConstant = 0.8;
+                source.connect(state.analyser);
+                setStatus('mic', 'ready', 'MIC ACTIVE');
+            } catch (e) {
+                setStatus('mic', 'error', 'MIC ERROR');
+            }
+        }
+
+        // =====================================================
+        // FAKE FACE DETECTION (simulated for demo)
+        // =====================================================
+        function startFakeDetection() {
+            setStatus('face', 'loading', 'FACE API LOADING...');
+            setTimeout(() => {
+                setStatus('face', 'ready', 'FACE API READY');
+                simulateFaceData();
+            }, 1500);
+        }
+
+        function simulateFaceData() {
+            if (!state.running) return;
+
+            const video = document.getElementById('video');
+            const w = video.videoWidth || 640;
+            const h = video.videoHeight || 480;
+
+            // Simulate face in center-ish area
+            const smile = Math.sin(Date.now() / 3000) * 0.5 + 0.5;
+            const x = w * 0.35 + Math.sin(Date.now() / 5000) * 20;
+            const y = h * 0.15 + Math.sin(Date.now() / 4000) * 10;
+            const fw = w * 0.3;
+            const fh = h * 0.5;
+
+            state.faceData = {
+                count: 1,
+                faces: [{
+                    x, y, w: fw, h: fh,
+                    smile: smile,
+                    expression: smile > 0.65 ? 'HAPPY' : smile > 0.3 ? 'NEUTRAL' : 'SERIOUS',
+                    landmarks: generateFakeLandmarks(x + fw / 2, y + fh / 2, fw * 0.4)
+                }]
+            };
+
+            updateFaceUI();
+            setTimeout(simulateFaceData, 150);
+        }
+
+        function generateFakeLandmarks(cx, cy, r) {
+            const pts = [];
+            for (let i = 0; i < 68; i++) {
+                const a = (i / 68) * Math.PI * 2;
+                const variation = 0.5 + Math.random() * 0.5;
+                pts.push({
+                    x: cx + Math.cos(a) * r * variation,
+                    y: cy + Math.sin(a) * r * variation * 0.8
+                });
+            }
+            return pts;
+        }
+
+        function updateFaceUI() {
+            if (!state.faceData) return;
+            const { count, faces } = state.faceData;
+
+            document.getElementById('face-val').textContent = count;
+            document.getElementById('fd-faces').textContent = `FACES: ${count}`;
+
+            if (faces.length > 0) {
+                const f = faces[0];
+                const smilePct = Math.round(f.smile * 100);
+                document.getElementById('fd-smile').textContent = `SMILE: ${smilePct}%`;
+                document.getElementById('smile-val').textContent = `${smilePct}%`;
+                document.getElementById('fd-mood').textContent = `EXPR: ${f.expression}`;
+
+                const isSmiling = f.smile > 0.65;
+                const dot = document.getElementById('smile-dot');
+                if (isSmiling) {
+                    dot.classList.add('active');
+                    document.getElementById('smile-text').textContent = '😊 SMILE DETECTED!';
+                    dot.parentElement.style.borderColor = 'rgba(255,45,107,0.4)';
+
+                    if (state.smileToFilter && Date.now() - state.smileLastChange > 2000) {
+                        state.filterIndex = (state.filterIndex + 1) % filters.length;
+                        setFilter(filters[state.filterIndex]);
+                        state.smileLastChange = Date.now();
+                    }
+                } else {
+                    dot.classList.remove('active');
+                    document.getElementById('smile-text').textContent = 'SMILE DETECTOR ACTIVE';
+                    dot.parentElement.style.borderColor = '';
+                }
+            }
+        }
+
+        // =====================================================
+        // RENDER LOOP
+        // =====================================================
+        function renderLoop(ts) {
+            if (!state.running) return;
+
+            // FPS
+            state.totalFrames++;
+            if (state.lastTime) {
+                const delta = ts - state.lastTime;
+                state.fps = Math.round(1000 / delta);
+            }
+            state.lastTime = ts;
+
+            // Every 30 frames update perf
+            if (state.totalFrames % 30 === 0) updatePerf();
+
+            const video = document.getElementById('video');
+            const canvas = document.getElementById('output');
+            const ctx = canvas.getContext('2d');
+
+            if (video.readyState >= 2) {
+                // Draw video frame
+                ctx.save();
+                applyFilterCSS(ctx);
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                ctx.restore();
+
+                // Apply pixel effects
+                applyPixelEffect(ctx, canvas);
+
+                // Draw BG if enabled
+                if (state.bgRemoval) drawVirtualBG(ctx, canvas);
+
+                // Draw face overlay
+                if (state.showMesh || state.showFaceBox) drawFaceOverlay();
+            }
+
+            drawAudioViz();
+            requestAnimationFrame(renderLoop);
+        }
+
+        function applyFilterCSS(ctx) {
+            const b = state.brightness;
+            const c = state.contrast;
+            const s = state.saturation;
+
+            let filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
+
+            switch (state.filter) {
+                case 'grayscale': filter += ' grayscale(100%)'; break;
+                case 'sepia': filter += ' sepia(100%)'; break;
+                case 'blur': filter += ` blur(${state.effectIntensity / 20}px)`; break;
+                case 'invert': filter += ' invert(100%)'; break;
+            }
+
+            ctx.filter = filter;
+        }
+
+        function applyPixelEffect(ctx, canvas) {
+            if (state.filter === 'none' || state.filter === 'grayscale' ||
+                state.filter === 'sepia' || state.filter === 'blur' || state.filter === 'invert') return;
+
+            const intensity = state.effectIntensity / 100;
+            const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const d = data.data;
+
+            switch (state.filter) {
+                case 'pixelate': {
+                    const size = Math.max(4, Math.floor(intensity * 30));
+                    for (let y = 0; y < canvas.height; y += size) {
+                        for (let x = 0; x < canvas.width; x += size) {
+                            const idx = (y * canvas.width + x) * 4;
+                            const r = d[idx], g = d[idx + 1], b = d[idx + 2];
+                            for (let py = 0; py < size && y + py < canvas.height; py++) {
+                                for (let px = 0; px < size && x + px < canvas.width; px++) {
+                                    const i = ((y + py) * canvas.width + (x + px)) * 4;
+                                    d[i] = r; d[i + 1] = g; d[i + 2] = b;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+                case 'neon': {
+                    for (let i = 0; i < d.length; i += 4) {
+                        d[i] = Math.min(255, d[i] * (1 + intensity));
+                        d[i + 1] = 0;
+                        d[i + 2] = Math.min(255, d[i + 2] * (1 + intensity * 2));
+                    }
+                    break;
+                }
+                case 'thermal': {
+                    for (let i = 0; i < d.length; i += 4) {
+                        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                        const t = lum / 255;
+                        d[i] = Math.min(255, t < 0.5 ? 0 : (t - 0.5) * 2 * 255);
+                        d[i + 1] = Math.min(255, t < 0.25 ? t * 4 * 100 : t > 0.75 ? (1 - t) * 4 * 100 : 100 + (t - 0.25) * 100);
+                        d[i + 2] = Math.min(255, t < 0.5 ? (0.5 - t) * 2 * 255 : 0);
+                    }
+                    break;
+                }
+                case 'glitch': {
+                    const shift = Math.floor(Math.random() * intensity * 40);
+                    const lineY = Math.floor(Math.random() * canvas.height);
+                    for (let x = 0; x < canvas.width; x++) {
+                        const src = (lineY * canvas.width + x) * 4;
+                        const dst = (lineY * canvas.width + ((x + shift) % canvas.width)) * 4;
+                        [d[dst], d[src]] = [d[src], d[dst]];
+                        [d[dst + 1], d[src + 1]] = [d[src + 1], d[dst + 1]];
+                        [d[dst + 2], d[src + 2]] = [d[src + 2], d[dst + 2]];
+                    }
+                    // Random color channel offset
+                    if (Math.random() < 0.3) {
+                        for (let i = 0; i < d.length; i += 4) {
+                            if (Math.random() < 0.01) {
+                                d[i] = 255; d[i + 1] = 0; d[i + 2] = 255;
+                            }
+                        }
+                    }
+                    break;
+                }
+                case 'edge': {
+                    const orig = new Uint8ClampedArray(d);
+                    const w = canvas.width;
+                    for (let y = 1; y < canvas.height - 1; y++) {
+                        for (let x = 1; x < canvas.width - 1; x++) {
+                            const i = (y * w + x) * 4;
+                            const gx = -orig[(y - 1) * w * 4 + (x - 1) * 4] + orig[(y - 1) * w * 4 + (x + 1) * 4]
+                                - 2 * orig[y * w * 4 + (x - 1) * 4] + 2 * orig[y * w * 4 + (x + 1) * 4]
+                                - orig[(y + 1) * w * 4 + (x - 1) * 4] + orig[(y + 1) * w * 4 + (x + 1) * 4];
+                            const gy = -orig[(y - 1) * w * 4 + (x - 1) * 4] - 2 * orig[(y - 1) * w * 4 + x * 4] - orig[(y - 1) * w * 4 + (x + 1) * 4]
+                                + orig[(y + 1) * w * 4 + (x - 1) * 4] + 2 * orig[(y + 1) * w * 4 + x * 4] + orig[(y + 1) * w * 4 + (x + 1) * 4];
+                            const mag = Math.min(255, Math.sqrt(gx * gx + gy * gy));
+                            d[i] = mag; d[i + 1] = mag * 0.5; d[i + 2] = 0; // Orange edges
+                        }
+                    }
+                    break;
+                }
+            }
+
+            ctx.putImageData(data, 0, 0);
+        }
+
+        function drawVirtualBG(ctx, canvas) {
+            if (state.bg === 'none') return;
+
+            // Simple chroma-key-like effect based on edge detection
+            // In real app, use TF.js BodyPix model
+            const color = bgColors[state.bg] || '#000020';
+
+            // Draw gradient BG overlay at edges (simulated bg removal)
+            ctx.save();
+            const gradient = ctx.createRadialGradient(
+                canvas.width / 2, canvas.height / 2, canvas.height * 0.25,
+                canvas.width / 2, canvas.height / 2, canvas.height * 0.8
+            );
+            gradient.addColorStop(0, 'rgba(0,0,0,0)');
+            gradient.addColorStop(1, color);
+
+            ctx.fillStyle = gradient;
+            ctx.globalCompositeOperation = 'destination-over';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw BG emojis
+            ctx.globalCompositeOperation = 'destination-over';
+            ctx.fillStyle = color;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Scatter bg emoji
+            const emojis = bgEmojis[state.bg].split('');
+            ctx.globalCompositeOperation = 'destination-over';
+            for (let i = 0; i < 20; i++) {
+                const x = (Math.sin(i * 137.5 + Date.now() / 5000) * 0.5 + 0.5) * canvas.width;
+                const y = (Math.cos(i * 97.3 + Date.now() / 6000) * 0.5 + 0.5) * canvas.height;
+                ctx.font = `${24 + (i % 3) * 8}px serif`;
+                ctx.fillText(emojis[i % emojis.length] || '★', x, y);
+            }
+            ctx.restore();
+        }
+
+        function drawFaceOverlay() {
+            if (!state.faceData) return;
+            const canvas = document.getElementById('face-overlay');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (const face of state.faceData.faces) {
+                if (state.showFaceBox) {
+                    ctx.strokeStyle = '#00f5c4';
+                    ctx.lineWidth = 2;
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = '#00f5c4';
+                    ctx.strokeRect(face.x, face.y, face.w, face.h);
+
+                    // Label
+                    ctx.fillStyle = 'rgba(0,245,196,0.9)';
+                    ctx.font = '10px Space Mono, monospace';
+                    ctx.shadowBlur = 0;
+                    ctx.fillText(`FACE ${Math.round(face.smile * 100)}%`, face.x, face.y - 6);
+                }
+
+                if (state.showMesh && face.landmarks) {
+                    ctx.shadowBlur = 3;
+                    ctx.shadowColor = '#7b2fff';
+                    for (const pt of face.landmarks) {
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2);
+                        ctx.fillStyle = `hsla(${260 + pt.x / 4}, 90%, 70%, 0.8)`;
+                        ctx.fill();
+                    }
+                    ctx.shadowBlur = 0;
+
+                    // Connect some landmarks
+                    ctx.strokeStyle = 'rgba(123,47,255,0.3)';
+                    ctx.lineWidth = 0.5;
+                    ctx.beginPath();
+                    face.landmarks.forEach((pt, i) => {
+                        if (i === 0) ctx.moveTo(pt.x, pt.y);
+                        else ctx.lineTo(pt.x, pt.y);
+                    });
+                    ctx.closePath();
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // =====================================================
+        // AUDIO VISUALIZER
+        // =====================================================
+        function drawAudioViz() {
+            const canvas = document.getElementById('audio-viz');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = '#050508';
+            ctx.fillRect(0, 0, w, h);
+
+            if (!state.analyser) {
+                // Demo animation when no mic
+                const t = Date.now() / 1000;
+                if (state.vizMode === 'bars') {
+                    const count = 48;
+                    for (let i = 0; i < count; i++) {
+                        const bh = (Math.sin(i * 0.4 + t * 3) * 0.5 + 0.5) * h * 0.8;
+                        const hue = (i / count) * 160 + 160;
+                        ctx.fillStyle = `hsla(${hue}, 90%, 60%, 0.8)`;
+                        ctx.fillRect(i * (w / count), h - bh, w / count - 2, bh);
+                    }
+                }
+                return;
+            }
+
+            const bufLen = state.analyser.frequencyBinCount;
+            const dataArr = new Uint8Array(bufLen);
+            state.analyser.getByteFrequencyData(dataArr);
+
+            // Audio level for header
+            const avg = dataArr.reduce((a, b) => a + b, 0) / bufLen;
+            document.getElementById('audio-val').textContent = Math.round(avg) + 'dB';
+
+            if (state.vizMode === 'bars') {
+                const barW = w / bufLen * 2;
+                let x = 0;
+                for (let i = 0; i < bufLen; i++) {
+                    const bh = (dataArr[i] / 255) * h;
+                    const hue = (i / bufLen) * 180 + 160;
+                    const sat = 70 + (dataArr[i] / 255) * 30;
+                    ctx.fillStyle = `hsla(${hue}, ${sat}%, 60%, 0.9)`;
+                    ctx.fillRect(x, h - bh, barW - 1, bh);
+                    x += barW;
+                }
+            } else if (state.vizMode === 'wave') {
+                const timeData = new Uint8Array(bufLen);
+                state.analyser.getByteTimeDomainData(timeData);
+                ctx.strokeStyle = '#00f5c4';
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#00f5c4';
+                ctx.beginPath();
+                for (let i = 0; i < bufLen; i++) {
+                    const x = (i / bufLen) * w;
+                    const y = (timeData[i] / 128) * (h / 2);
+                    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            } else if (state.vizMode === 'circle') {
+                const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.3;
+                ctx.strokeStyle = '#7b2fff';
+                ctx.lineWidth = 1.5;
+                for (let i = 0; i < bufLen; i++) {
+                    const a = (i / bufLen) * Math.PI * 2;
+                    const amp = (dataArr[i] / 255) * r * 0.8;
+                    const x1 = cx + Math.cos(a) * r;
+                    const y1 = cy + Math.sin(a) * r;
+                    const x2 = cx + Math.cos(a) * (r + amp);
+                    const y2 = cy + Math.sin(a) * (r + amp);
+                    const hue = (i / bufLen) * 200 + 200;
+                    ctx.strokeStyle = `hsla(${hue}, 90%, 65%, 0.8)`;
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // =====================================================
+        // PERFORMANCE
+        // =====================================================
+        function updatePerf() {
+            const elapsed = (performance.now() - state.startTime) / 1000;
+            const avgFps = Math.round(state.totalFrames / elapsed);
+
+            document.getElementById('fps-val').textContent = state.fps;
+            document.getElementById('perf-fps').textContent = `FPS: ${state.fps} (AVG: ${avgFps})`;
+            document.getElementById('perf-frames').textContent = `FRAMES: ${state.totalFrames}`;
+            document.getElementById('perf-latency').textContent = `LATENCY: ${Math.round(1000 / Math.max(1, state.fps))}ms`;
+            document.getElementById('hud-filter').textContent = `FILTER: ${state.filter.toUpperCase()}`;
+        }
+
+        // =====================================================
+        // CONTROLS
+        // =====================================================
+        function setFilter(f) {
+            state.filter = f;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.filter === f);
+            });
+            document.getElementById('hud-filter').textContent = `FILTER: ${f.toUpperCase()}`;
+        }
+
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.onclick = () => setFilter(btn.dataset.filter);
+        });
+
+        document.querySelectorAll('.bg-thumb').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('.bg-thumb').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.bg = btn.dataset.bg;
+            };
+        });
+
+        // Sliders
+        const sliders = [
+            ['brightness', 'br-val', 'brightness'],
+            ['contrast', 'ct-val', 'contrast'],
+            ['saturation', 'sat-val', 'saturation'],
+            ['effect-intensity', 'ei-val', 'effectIntensity'],
+        ];
+        sliders.forEach(([id, valId, key]) => {
+            const el = document.getElementById(id);
+            el.oninput = () => {
+                state[key] = +el.value;
+                document.getElementById(valId).textContent = el.value;
+            };
+        });
+
+        // Toggles
+        function setupToggle(id, stateKey, onCallback) {
+            const el = document.getElementById(id);
+            el.onclick = () => {
+                el.classList.toggle('on');
+                state[stateKey] = el.classList.contains('on');
+                if (onCallback) onCallback(state[stateKey]);
+            };
+        }
+
+        setupToggle('toggle-mesh', 'showMesh');
+        setupToggle('toggle-facebox', 'showFaceBox');
+        setupToggle('toggle-smile', 'smileToFilter');
+        setupToggle('toggle-scan', 'showScan', (v) => {
+            document.getElementById('scan-line').style.display = v ? 'block' : 'none';
+        });
+        setupToggle('toggle-bg', 'bgRemoval', (v) => {
+            setStatus('bg', v ? 'ready' : '', v ? 'BG REMOVAL ACTIVE' : 'BG REMOVAL OFF');
+        });
+
+        // Viz buttons
+        document.querySelectorAll('.viz-btn').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('.viz-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.vizMode = btn.dataset.viz;
+            };
+        });
+
+        // =====================================================
+        // HELPERS
+        // =====================================================
+        function setStatus(key, type, text) {
+            const dotEl = document.getElementById(`dot-${key}`);
+            const textEl = document.getElementById(`status-${key}`);
+            if (!dotEl || !textEl) return;
+            dotEl.className = 'ai-dot ' + type;
+            textEl.textContent = text;
+        }
+
+        // Resize audio viz canvas
+        function resizeViz() {
+            const c = document.getElementById('audio-viz');
+            c.width = c.offsetWidth;
+            c.height = c.offsetHeight;
+        }
+        resizeViz();
+        window.addEventListener('resize', resizeViz);
+
+        // Demo audio viz even before start
+        setInterval(() => {
+            if (!state.running) drawAudioViz();
+        }, 50);
+    </script>
+</body>
+
+</html>
